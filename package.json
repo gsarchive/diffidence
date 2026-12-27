@@ -1,0 +1,24 @@
+{
+  "name": "diffidence",
+  "version": "0.0.1",
+  "description": "In-browser MIDI player",
+  "main": "index.js",
+  "scripts": {
+    "imports": "npx @jsenv/importmap-node-module diffidence.html",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gsarchive/diffidence.git"
+  },
+  "author": "Chris Angelico",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/gsarchive/diffidence/issues"
+  },
+  "homepage": "https://github.com/gsarchive/diffidence#readme",
+  "dependencies": {
+    "spessasynth_core": "^4.4.16",
+    "spessasynth_lib": "^4.4.13"
+  }
+}

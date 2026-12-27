@@ -13,3 +13,7 @@ Possibilities NOT to explore:
 
 * Web MIDI API. It requires a permission prompt, and may depend on the user to
   select the correct MIDI output device. Bad UX and not even that much help.
+
+NOTE: If new modules get imported and aren't working, rebuild the import map
+with `npm run imports`, optionally followed by a manual cleanup of `diffidence.html`
+to remove spurious edits.
