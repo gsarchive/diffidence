@@ -1,5 +1,5 @@
 import {lindt, replace_content, DOM, on, apply_fixes} from "https://rosuav.github.io/choc/factory.js";
-const {BUTTON, H1, INPUT, LI, P, STYLE, UL} = choc; //autoimport
+const {BUTTON, H1, INPUT, LI, METER, P, STYLE, UL} = choc; //autoimport
 apply_fixes({close_selector: ".dialog_cancel,.dialog_close", click_outside: "formless", methods: 1}); //Dunno if we'll be using dialogs but it's entirely likely
 import {Sequencer, WorkletSynthesizer} from "spessasynth_lib";
 //Should I vendor the soundfont??
@@ -15,7 +15,9 @@ const seq = new Sequencer(synth);
 window.seq = seq; window.synth = synth;
 //TODO: Expand channel display
 //- Show track identifier of some sort even if there's no name in the track data
-//- Show when track is active
+//- Track activity. Currently, the bar is filled any time at least one note is playing. Should it show
+//  something that fades over time? What if it is at zero volume? Do I need to check for a Note On with
+//  velocity zero or is that already handled?
 //TODO: seq.playbackRate
 document.body.append(STYLE(`
 .mute[data-muted="true"] {
@@ -39,6 +41,7 @@ function repaint() {
 			//TODO: Unicode symbols for these two
 			BUTTON({class: "mute", title: "Mute this channel", "data-muted": trk.active === "muted"}, "Mute"),
 			BUTTON({class: "solo", title: "Quieten every channel but this", "data-soloed": trk.active === "solo"}, "Solo"),
+			METER({max: 1, value: trk.playing}),
 			" ", trk.track.name,
 		]))),
 		BUTTON({id: "play"}, "Play"),
@@ -57,14 +60,17 @@ seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 	state.midi_title = dec.decode(midi.binaryName);
 	state.soloed = 0; //The number of tracks currently set to soloed. If 0, all non-muted tracks are at full volume.
 	state.tracks = [];
+	state.channel_map = { }; //Map a MIDI channel number to the last track that uses it. (Assumes there won't normally be conflicts.)
 	for (let trk of midi.tracks) {
 		//Note that some channels, even though they have a size, aren't actually
 		//interesting. But we'll show them anyway. Any that DON'T have a size (eg
 		//the tempo track) get hidden altogether, and are not counted in our indices.
 		if (!trk.channels.size) continue;
+		for (let c of trk.channels) state.channel_map[c] = state.tracks.length + 1; //Index into our track state array, one-based
 		state.tracks.push({
 			track: trk,
 			active: "normal", //Or "muted", "solo"
+			playing: 0, //Number of notes currently playing
 		});
 	}
 	repaint();
@@ -74,8 +80,21 @@ seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
 	//if (e.lyricsIndex >= 0) console.log("Lyrics seen", new TextDecoder().decode(e.event.data));
 });
 
+function playing(channel, dir) {
+	const c = state.channel_map[channel];
+	if (!c) return; //Channel unknown
+	state.tracks[c-1].playing += dir;
+	DOM('[data-trackidx="' + (c-1) + '"] meter').value = state.tracks[c-1].playing;
+}
+synth.eventHandler.addEvent("noteOn", "now-playing", e => playing(e.channel, 1));
+synth.eventHandler.addEvent("noteOff", "not-playing", e => playing(e.channel, -1));
+synth.eventHandler.addEvent("stopAll", "silence", () => {
+	for (let t of state.tracks) t.playing = 0;
+	document.querySelectorAll("[data-trackidx] meter").forEach(m => m.value = 0);
+});
+
 //TODO: Parameterize this and also allow user selection
-const MIDI_URL = "https://gsarchive.net/pirates/web_op/kar/pp16_17.kar";
+const MIDI_URL = "https://gsarchive.net/iolanthe/web_op/kar/iolanthe_19.kar";
 const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
 seq.loadNewSongList([{binary: midifile}]);
 
