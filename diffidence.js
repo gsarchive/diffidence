@@ -1,5 +1,5 @@
 import {lindt, replace_content, DOM, on, apply_fixes} from "https://rosuav.github.io/choc/factory.js";
-const {BUTTON, H1, INPUT, LI, METER, P, STYLE, UL} = choc; //autoimport
+const {BUTTON, DIV, H1, INPUT, LI, METER, P, SPAN, STYLE, UL} = choc; //autoimport
 apply_fixes({close_selector: ".dialog_cancel,.dialog_close", click_outside: "formless", methods: 1}); //Dunno if we'll be using dialogs but it's entirely likely
 import {Sequencer, WorkletSynthesizer} from "spessasynth_lib";
 //Should I vendor the soundfont??
@@ -26,6 +26,25 @@ document.body.append(STYLE(`
 .solo[data-soloed="true"] {
 	background: #aff;
 }
+#twocol {
+	display: flex;
+	width: 100%;
+	gap: 6px;
+	padding-bottom: 10px;
+}
+#primary {
+	flex-grow: 1;
+}
+#lyrics {
+	background: aliceblue;
+	/* TODO: Control max height from #primary and let this one scroll if needed */
+}
+#lyrics p {
+	margin: 0;
+}
+#lyrics .active {
+	background: #bbf;
+}
 `));
 
 const state = {
@@ -37,26 +56,30 @@ replace_content("main", "Loading MIDI file, please wait...");
 function repaint() {
 	replace_content("main", [
 		H1(state.midi_title),
-		UL(state.tracks.map((trk, idx) => LI({"data-trackidx": idx}, [
-			//TODO: Unicode symbols for these two
-			BUTTON({class: "mute", title: "Mute this channel", "data-muted": trk.active === "muted"}, "Mute"),
-			BUTTON({class: "solo", title: "Quieten every channel but this", "data-soloed": trk.active === "solo"}, "Solo"),
-			METER({max: 1, value: trk.playing}),
-			" ", trk.track.name,
-		]))),
-		BUTTON({id: "play"}, "Play"),
-		P(["Volume: ", INPUT({type: "range", id: "master-volume", value: state.volume * 100, min: 0, max: 100})]),
+		DIV({id: "twocol"}, [
+			DIV({id: "primary"}, [
+				UL(state.tracks.map((trk, idx) => LI({"data-trackidx": idx}, [
+					//TODO: Unicode symbols for these two
+					BUTTON({class: "mute", title: "Mute this channel", "data-muted": trk.active === "muted"}, "Mute"),
+					BUTTON({class: "solo", title: "Quieten every channel but this", "data-soloed": trk.active === "solo"}, "Solo"),
+					METER({max: 1, value: trk.playing}),
+					" ", trk.track.name,
+				]))),
+				BUTTON({id: "play"}, "Play"),
+				P(["Volume: ", INPUT({type: "range", id: "master-volume", value: state.volume * 100, min: 0, max: 100})]),
+			]),
+			DIV({id: "lyrics"}, state.lyric_lines.map(line => P([
+				line.map(node => SPAN({class: node.active ? "active" : ""}, node.text)),
+			]))),
+		]),
 	]);
 }
 
 //TODO: Show karaoke (where available)
 seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 	const midi = state.midi = e.midiData;
-	let lyrics = "";
-	const dec = new TextDecoder();
-	for (let lyr of midi.lyrics) lyrics += dec.decode(lyr.data).replace("\n", "\\n\n").replace("\r", "\\r\n");
-	//console.log("Lyrics available", lyrics);
 	console.log("Song loaded", midi);
+	const dec = new TextDecoder();
 	state.midi_title = dec.decode(midi.binaryName);
 	state.soloed = 0; //The number of tracks currently set to soloed. If 0, all non-muted tracks are at full volume.
 	state.tracks = [];
@@ -73,11 +96,36 @@ seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 			playing: 0, //Number of notes currently playing
 		});
 	}
+	state.lyric_lines = [];
+	state.lyrics = [];
+	let cur_line = null;
+	state.cur_lyric = -1;
+	for (let lyr of midi.lyrics) {
+		const text = dec.decode(lyr.data);
+		//To see if this should end the line, check if it ends with a carriage return
+		//or newline. (Technically those should mean different things - fresh line or
+		//fresh paragraph - but we aren't doing that here.)
+		//FIXME: What exactly is the slash/backslash standard? This is a bit too broad.
+		const node = {
+			text: text.replace(/^[/\\]|[/\\\r\n]$/, ""),
+		};
+		state.lyrics.push(node);
+		if (node.text !== text) cur_line = null; //Something got trimmed off, so we break to a new line.
+		if (node.text.trim() === "") continue;
+		if (!cur_line) state.lyric_lines.push(cur_line = []);
+		cur_line.push(node);
+	}
 	repaint();
 });
 
 seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
-	//if (e.lyricsIndex >= 0) console.log("Lyrics seen", new TextDecoder().decode(e.event.data));
+	if (e.lyricsIndex >= 0) {
+		while (e.lyricsIndex < state.cur_lyric)
+			state.lyrics[--state.cur_lyric].active = false;
+		while (e.lyricsIndex > state.cur_lyric)
+			state.lyrics[++state.cur_lyric].active = true;
+		repaint();
+	}
 });
 
 function playing(channel, dir) {
