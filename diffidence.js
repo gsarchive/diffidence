@@ -18,23 +18,25 @@ synth.setSystemParameter("gain", 0.02);
 //- Show when track is active
 //- Show patch?
 
+//TODO: Show karaoke (where available)
+seq.eventHandler.addEvent("songChange", "song-loaded", e => {
+	let lyrics = "";
+	const dec = new TextDecoder();
+	for (let lyr of e.midiData.lyrics) lyrics += dec.decode(lyr.data).replace("\n", "\\n\n").replace("\r", "\\r\n");
+	console.log("Lyrics available", lyrics);
+});
+seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
+	if (e.lyricsIndex >= 0) console.log("Lyrics seen", new TextDecoder().decode(e.event.data));
+});
+
+const MIDI_URL = "https://gsarchive.net/pirates/web_op/kar/pp16_17.kar";
+const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
+seq.loadNewSongList([{binary: midifile}]);
+
 document.getElementById("play").onclick = async e => {
 	await context.resume();
 	//TODO: Parameterize this and also allow user selection
-	const MIDI_URL = "https://gsarchive.net/pirates/web_op/kar/pp16_17.kar";
-	const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
-	seq.loadNewSongList([{binary: midifile}]);
 	seq.play();
-	//TODO: Show karaoke where available
-	seq.eventHandler.addEvent("songChange", "lyrics-avail", e => {
-		let lyrics = "";
-		const dec = new TextDecoder();
-		for (let lyr of e.midiData.lyrics) lyrics += dec.decode(lyr.data).replace("\n", "\\n\n").replace("\r", "\\r\n");
-		console.log("Lyrics available", lyrics);
-	});
-	seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
-		if (e.lyricsIndex >= 0) console.log("Lyrics seen", new TextDecoder().decode(e.event.data));
-	});
 	//TODO: Bidirectionally bind this to a progress bar of some sort (can also *set* seq.currentTime)
 	/*setInterval(() => {
 		console.log((seq.currentTime / seq.duration || 0) * 1000);
