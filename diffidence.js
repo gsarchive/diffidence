@@ -1,5 +1,5 @@
 import {lindt, replace_content, DOM, on, apply_fixes} from "https://rosuav.github.io/choc/factory.js";
-const {BUTTON, H1, LI, P, STYLE, UL} = choc; //autoimport
+const {BUTTON, H1, INPUT, LI, P, STYLE, UL} = choc; //autoimport
 apply_fixes({close_selector: ".dialog_cancel,.dialog_close", click_outside: "formless", methods: 1}); //Dunno if we'll be using dialogs but it's entirely likely
 import {Sequencer, WorkletSynthesizer} from "spessasynth_lib";
 //Should I vendor the soundfont??
@@ -13,8 +13,6 @@ synth.connect(context.destination);
 await synth.soundBankManager.addSoundBank(soundfont, "main");
 const seq = new Sequencer(synth);
 window.seq = seq; window.synth = synth;
-//TODO: Make a volume control
-synth.setSystemParameter("gain", 0.03);
 //TODO: Expand channel display
 //- Show track identifier of some sort even if there's no name in the track data
 //- Show when track is active
@@ -30,7 +28,9 @@ document.body.append(STYLE(`
 
 const state = {
 	playing: false,
+	volume: 0.2,
 };
+synth.setSystemParameter("gain", state.volume ** 2);
 replace_content("main", "Loading MIDI file, please wait...");
 function repaint() {
 	replace_content("main", [
@@ -42,7 +42,7 @@ function repaint() {
 			" ", trk.track.name,
 		]))),
 		BUTTON({id: "play"}, "Play"),
-		P("DEBUG: Solo count " + state.soloed),
+		P(["Volume: ", INPUT({type: "range", id: "master-volume", value: state.volume * 100, min: 0, max: 100})]),
 	]);
 }
 
@@ -122,3 +122,10 @@ on("click", ".solo", e => {
 	set_channel_gain(t, was_solo);
 	repaint();
 });
+
+function vol(e) {
+	state.volume = +e.match.value / 100;
+	synth.setSystemParameter("gain", state.volume ** 2);
+}
+on("change", "#master-volume", vol);
+on("input", "#master-volume", vol);
