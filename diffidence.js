@@ -20,10 +20,8 @@ synth.setSystemParameter("gain", 0.02);
 
 document.getElementById("play").onclick = async e => {
 	await context.resume();
-	//TODO: Parameterize this and also allow user selection (ultimately, this will
-	//be hosted on gsarchive.net and so will be able to directly access all MIDI
-	//files on that server)
-	const MIDI_URL = "./pp16_17.kar";
+	//TODO: Parameterize this and also allow user selection
+	const MIDI_URL = "https://gsarchive.net/pirates/web_op/kar/pp16_17.kar";
 	const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
 	seq.loadNewSongList([{binary: midifile}]);
 	seq.play();
