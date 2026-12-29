@@ -21,29 +21,47 @@ synth.setSystemParameter("gain", 0.02);
 //- Show patch?
 //TODO: seq.playbackRate
 
+const state = {
+	playing: false,
+};
 replace_content("main", "Loading MIDI file, please wait...");
+function repaint() {
+	replace_content("main", [
+		H1(state.midi_title),
+		UL(state.tracks.map((trk, idx) => LI({"data-trackidx": idx}, [
+			//TODO: Unicode symbols for these two
+			BUTTON({class: "mute", title: "Mute this channel"}, "Mute"),
+			BUTTON({class: "solo", title: "Quieten every channel but this"}, "Solo"),
+			" ", trk.track.name,
+		]))),
+		BUTTON({id: "play"}, "Play"),
+	]);
+}
 
 //TODO: Show karaoke (where available)
 seq.eventHandler.addEvent("songChange", "song-loaded", e => {
-	const midi = e.midiData;
+	const midi = state.midi = e.midiData;
 	let lyrics = "";
 	const dec = new TextDecoder();
 	for (let lyr of midi.lyrics) lyrics += dec.decode(lyr.data).replace("\n", "\\n\n").replace("\r", "\\r\n");
 	//console.log("Lyrics available", lyrics);
 	console.log("Song loaded", midi);
-	replace_content("main", [
-		H1(dec.decode(midi.binaryName)),
+	state.midi_title = dec.decode(midi.binaryName);
+	state.soloed = 0; //The number of tracks currently set to soloed. If 0, all non-muted tracks are at full volume.
+	state.tracks = [];
+	for (let trk of midi.tracks) {
 		//Note that some channels, even though they have a size, aren't actually
-		//interesting. But we'll show them anyway.
-		UL(midi.tracks.map((trk, idx) => trk.channels.size && LI({"data-trackidx": idx}, [
-			trk.name,
-			//TODO: Unicode symbols for these two
-			BUTTON({class: "mute", title: "Mute this channel"}, "Mute"),
-			BUTTON({class: "solo", title: "Quieten every channel but this"}, "Solo"),
-		]))),
-		BUTTON({id: "play"}, "Play"),
-	]);
+		//interesting. But we'll show them anyway. Any that DON'T have a size (eg
+		//the tempo track) get hidden altogether, and are not counted in our indices.
+		if (!trk.channels.size) continue;
+		state.tracks.push({
+			track: trk,
+			active: "normal", //Or "muted", "solo"
+		});
+	}
+	repaint();
 });
+
 seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
 	//if (e.lyricsIndex >= 0) console.log("Lyrics seen", new TextDecoder().decode(e.event.data));
 });
@@ -57,9 +75,8 @@ seq.loadNewSongList([{binary: midifile}]);
 /*setInterval(() => {
 	console.log((seq.currentTime / seq.duration || 0) * 1000);
 }, 100);*/
-let playing = false;
 on("click", "#play", e => {
 	context.resume();
-	playing = !playing;
-	if (playing) seq.play(); else seq.pause();
+	state.playing = !state.playing;
+	if (state.playing) seq.play(); else seq.pause();
 });
