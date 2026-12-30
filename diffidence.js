@@ -75,7 +75,7 @@ function repaint() {
 	]);
 }
 
-//TODO: Show karaoke (where available)
+//Show karaoke (where available)
 seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 	const midi = state.midi = e.midiData;
 	console.log("Song loaded", midi);
