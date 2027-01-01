@@ -170,6 +170,62 @@ synth.eventHandler.addEvent("stopAll", "silence", () => {
 	document.querySelectorAll("[data-trackidx] meter").forEach(m => m.value = 0);
 });
 
+//Unzip a buffer of MIDI files and return an array of {filename: "...", data: ArrayBuffer}
+async function unzip(buffer) {
+	const files = [];
+	const data = new DataView(buffer);
+	const dec = new TextDecoder();
+	let pos = 0;
+	function int16() {pos += 2; return data.getUint16(pos - 2);}
+	function int16le() {pos += 2; return data.getUint16(pos - 2, true);}
+	function int32() {pos += 4; return data.getUint32(pos - 4);}
+	function int32le() {pos += 4; return data.getUint32(pos - 4, true);}
+	function string(len) {pos += len; return dec.decode(new DataView(buffer, pos - len, len));}
+	//WARNING: This code may crash if given a malformed zip file. It assumes the structure is correct.
+	while (int32() === 0x504b0304) { //'PK\3\4'
+		const minver = int16le(), flags = int16le(), method = int16le(), modtime = int16le(), moddate = int16le();
+		const crc32 = int32le(), compsize = int32le(), uncompsize = int32le(), fnlen = int16le(), extralen = int16le();
+		const fn = string(fnlen);
+		const extra = string(extralen);
+		console.log("Extracting", fn, "...");
+		switch (method) {
+			case 0: //Stored. Should never happen in streaming mode (flags&8), we will have the actual compressed size.
+				files.push({fn, data: buffer.slice(pos, pos + compsize)});
+				break;
+			case 8: //Deflated. The only compression type we support.
+				const stream = new ReadableStream({
+					start(controller) {
+						//FIXME: Handle streamed mode (flags&8)
+						controller.enqueue(buffer.slice(pos, pos + compsize));
+						controller.close();
+					}
+				}).pipeThrough(new DecompressionStream("deflate-raw"))
+				.getReader();
+				//Even though we enqueue only one chunk, it's possible we'll get back multiple chunks.
+				//We assume here that the data will be relatively small, so keep it simple.
+				const data = [];
+				while (1) {
+					const chunk = await stream.read();
+					if (chunk.value) data.push(chunk.value);
+					if (chunk.done) break;
+				}
+				files.push({fn, data: new Blob(data)});
+				break;
+			default: break;
+		}
+		pos += compsize;
+		if (flags & 8) {
+			console.error("STREAMED MODE NOT IMPLEMENTED YET");
+			break;
+			let crc32 = int32le();
+			if (crc32 === 0x504b0708) crc32 = int32le(); //Trim off the marker if present
+			const compsize = int32le(), uncompsize = int32le();
+		}
+		//else if (eos!="") error("Malformed ZIP file (bad end-of-stream on %s)\n",fn);
+	}
+	return files;
+}
+
 //TODO: Support multiple files somehow, and offer a playlist
 //When moving to another song, reset the display fully
 //TODO: Allow the URL to specify a zip file which it will play all the contents of.
@@ -180,6 +236,15 @@ if (MIDI_URL !== "") {
 	switch (new DataView(midifile).getUint32(0)) {
 		case 0x504b0304: //'PK\3\4'
 			replace_content("main", "ZIP file loaded, not currently supported (TODO)");
+			const files = await unzip(midifile);
+			const midis = [];
+			for (let file of files) {
+				const data = await file.data.arrayBuffer();
+				if (new DataView(data).getUint32(0) === 0x4d546864)
+					midis.push({binary: data});
+			}
+			console.log("Loading", midis)
+			seq.loadNewSongList(midis);
 			break;
 		case 0x4d546864: //'MThd'
 			seq.loadNewSongList([{binary: midifile}]);
