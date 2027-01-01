@@ -96,24 +96,27 @@ seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 			playing: 0, //Number of notes currently playing
 		});
 	}
-	state.lyric_lines = [];
+	let cur_line = [];
+	state.lyric_lines = [cur_line];
 	state.lyrics = [];
-	let cur_line = null;
 	state.cur_lyric = -1;
-	for (let lyr of midi.lyrics) {
-		const text = dec.decode(lyr.data);
-		//To see if this should end the line, check if it ends with a carriage return
-		//or newline. (Technically those should mean different things - fresh line or
-		//fresh paragraph - but we aren't doing that here.)
-		//FIXME: What exactly is the slash/backslash standard? This is a bit too broad.
-		const node = {
-			text: text.replace(/^[/\\]|[/\\\r\n]$/, ""),
-		};
-		state.lyrics.push(node);
-		if (node.text !== text) cur_line = null; //Something got trimmed off, so we break to a new line.
-		if (node.text.trim() === "") continue;
-		if (!cur_line) state.lyric_lines.push(cur_line = []);
-		cur_line.push(node);
+	for (let lyridx = 0; lyridx < midi.lyrics.length; ++lyridx) {
+		const text = dec.decode(midi.lyrics[lyridx].data);
+		//Line breaks in MIDI Karaoke are specified with carriage return, newline, slash,
+		//or backslash. (Technically those should mean different things - fresh line or
+		//fresh paragraph - but we aren't doing that here.) It's unlikely one will be in
+		//the middle of a lyric syllable, but since it may be at either end, the easiest
+		//fix is to split on that and put part before and part after.
+		const m = text.split(/[/\\\r\n]/);
+		state.lyrics[lyridx] = {text: ""}; //If there's no lyrics to store for this node, put in a shim.
+		for (let i = 0; i < m.length; ++i) {
+			if (m[i] !== "") {
+				const node = {text: m[i]};
+				cur_line.push(node);
+				state.lyrics[lyridx] = node; //Not using push() so that, in the unlikely event that you have "foo/bar" in a lyric node, it doesn't mess up the indexing
+			}
+			if (i) state.lyric_lines.push(cur_line = []);
+		}
 	}
 	repaint();
 });
