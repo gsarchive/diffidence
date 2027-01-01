@@ -170,6 +170,9 @@ synth.eventHandler.addEvent("stopAll", "silence", () => {
 	document.querySelectorAll("[data-trackidx] meter").forEach(m => m.value = 0);
 });
 
+//TODO: Support multiple files somehow, and offer a playlist
+//When moving to another song, reset the display fully
+//TODO: Allow the URL to specify a zip file which it will play all the contents of.
 const MIDI_URL = location.hash.slice(1);
 if (MIDI_URL !== "") {
 	replace_content("main", "Loading MIDI file, please wait...");
