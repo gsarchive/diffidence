@@ -55,7 +55,6 @@ const state = {
 	volume: 0.2,
 };
 synth.setSystemParameter("gain", state.volume ** 2);
-replace_content("main", "Loading MIDI file, please wait...");
 function repaint() {
 	replace_content("main", [
 		H1(state.midi_title),
@@ -171,10 +170,14 @@ synth.eventHandler.addEvent("stopAll", "silence", () => {
 	document.querySelectorAll("[data-trackidx] meter").forEach(m => m.value = 0);
 });
 
-//TODO: Parameterize this and also allow user selection
-const MIDI_URL = "https://gsarchive.net/iolanthe/web_op/kar/iolanthe_19.kar";
-const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
-seq.loadNewSongList([{binary: midifile}]);
+const MIDI_URL = location.hash.slice(1);
+if (MIDI_URL !== "") {
+	replace_content("main", "Loading MIDI file, please wait...");
+	const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
+	seq.loadNewSongList([{binary: midifile}]);
+} else {
+	replace_content("main", "No MIDI file selected (TODO: offer a file picker)");
+}
 
 function set_channel_gain(t, was_solo) {
 	if (!was_solo !== !state.soloed) {
@@ -195,7 +198,14 @@ function set_channel_gain(t, was_solo) {
 on("click", "#play", e => {
 	context.resume();
 	state.playing = !state.playing;
-	if (state.playing) seq.play(); else seq.pause();
+	if (state.playing) {
+		seq.play();
+		state.timer = setInterval(() => DOM("#songposition").value = seq.currentTime, 100);
+	}
+	else {
+		seq.pause();
+		clearInterval(state.timer);
+	}
 });
 
 on("click", ".mute", e => {
@@ -227,9 +237,6 @@ function pos(e) {
 }
 on("change", "#songposition", pos);
 on("input", "#songposition", pos);
-setInterval(() => {
-	DOM("#songposition").value = seq.currentTime;
-}, 100);
 function rate(e) {
 	seq.playbackRate = e.match.value / 100;
 	repaint();
