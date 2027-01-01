@@ -46,6 +46,9 @@ document.body.append(STYLE(`
 #lyrics .active {
 	background: #bbf;
 }
+#songposition {
+	width: 100%;
+}
 `));
 
 const state = {
@@ -57,6 +60,7 @@ replace_content("main", "Loading MIDI file, please wait...");
 function repaint() {
 	replace_content("main", [
 		H1(state.midi_title),
+		INPUT({id: "songposition", type: "range", max: seq.duration, value: seq.currentTime, step: 0.01}),
 		DIV({id: "twocol"}, [
 			DIV({id: "primary"}, [
 				UL(state.tracks.map((trk, idx) => LI({"data-trackidx": idx}, [
@@ -172,10 +176,6 @@ function set_channel_gain(t, was_solo) {
 	}
 }
 
-//TODO: Bidirectionally bind this to a progress bar of some sort (can also *set* seq.currentTime)
-/*setInterval(() => {
-	console.log((seq.currentTime / seq.duration || 0) * 1000);
-}, 100);*/
 on("click", "#play", e => {
 	context.resume();
 	state.playing = !state.playing;
@@ -206,3 +206,11 @@ function vol(e) {
 }
 on("change", "#master-volume", vol);
 on("input", "#master-volume", vol);
+function pos(e) {
+	seq.currentTime = e.match.value;
+}
+on("change", "#songposition", pos);
+on("input", "#songposition", pos);
+setInterval(() => {
+	DOM("#songposition").value = seq.currentTime;
+}, 100);
