@@ -177,7 +177,16 @@ const MIDI_URL = location.hash.slice(1);
 if (MIDI_URL !== "") {
 	replace_content("main", "Loading MIDI file, please wait...");
 	const midifile = await (await fetch(MIDI_URL)).arrayBuffer();
-	seq.loadNewSongList([{binary: midifile}]);
+	switch (new DataView(midifile).getUint32(0)) {
+		case 0x504b0304: //'PK\3\4'
+			replace_content("main", "ZIP file loaded, not currently supported (TODO)");
+			break;
+		case 0x4d546864: //'MThd'
+			seq.loadNewSongList([{binary: midifile}]);
+			break;
+		default:
+			replace_content("main", "Invalid file format, check the URL");
+	}
 } else {
 	replace_content("main", "No MIDI file selected (TODO: offer a file picker)");
 }
