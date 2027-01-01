@@ -37,7 +37,8 @@ document.body.append(STYLE(`
 }
 #lyrics {
 	background: aliceblue;
-	/* TODO: Control max height from #primary and let this one scroll if needed */
+	max-height: 20em; /* TODO: Control max height from #primary */
+	overflow-y: auto;
 }
 #lyrics p {
 	margin: 0;
@@ -69,7 +70,7 @@ function repaint() {
 				P(["Volume: ", INPUT({type: "range", id: "master-volume", value: state.volume * 100, min: 0, max: 100})]),
 			]),
 			DIV({id: "lyrics"}, state.lyric_lines.map(line => P([
-				line.map(node => SPAN({class: node.active ? "active" : ""}, node.text)),
+				line.map(node => SPAN({class: node.active ? "active" : "", "data-idx": node.idx}, node.text)),
 			]))),
 		]),
 	]);
@@ -111,7 +112,7 @@ seq.eventHandler.addEvent("songChange", "song-loaded", e => {
 		state.lyrics[lyridx] = {text: ""}; //If there's no lyrics to store for this node, put in a shim.
 		for (let i = 0; i < m.length; ++i) {
 			if (m[i] !== "") {
-				const node = {text: m[i]};
+				const node = {text: m[i], idx: lyridx};
 				cur_line.push(node);
 				state.lyrics[lyridx] = node; //Not using push() so that, in the unlikely event that you have "foo/bar" in a lyric node, it doesn't mess up the indexing
 			}
@@ -128,6 +129,12 @@ seq.eventHandler.addEvent("textEvent", "lyrics-seen", e => {
 		while (e.lyricsIndex > state.cur_lyric)
 			state.lyrics[++state.cur_lyric].active = true;
 		repaint();
+		//Not using DOM() in case there are multiple generated from the same index
+		const elem = document.querySelector('#lyrics [data-idx="' + e.lyricsIndex + '"]');
+		//I'm not 100% happy with this - it always keeps the single current line in the middle.
+		//I'd rather something that showed a minimum of 1-2 lines below the current one, and
+		//only scrolled when that was encroached on.
+		if (elem) elem.scrollIntoView({block: "center"});
 	}
 });
 
