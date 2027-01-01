@@ -1,5 +1,5 @@
 import {lindt, replace_content, DOM, on, apply_fixes} from "https://rosuav.github.io/choc/factory.js";
-const {BUTTON, DIV, H1, INPUT, LI, METER, P, SPAN, STYLE, UL} = choc; //autoimport
+const {BUTTON, DATALIST, DIV, H1, INPUT, LI, METER, OPTION, P, SPAN, STYLE, UL} = choc; //autoimport
 apply_fixes({close_selector: ".dialog_cancel,.dialog_close", click_outside: "formless", methods: 1}); //Dunno if we'll be using dialogs but it's entirely likely
 import {Sequencer, WorkletSynthesizer} from "spessasynth_lib";
 //Should I vendor the soundfont??
@@ -18,7 +18,6 @@ window.seq = seq; window.synth = synth;
 //- Track activity. Currently, the bar is filled any time at least one note is playing. Should it show
 //  something that fades over time? What if it is at zero volume? Do I need to check for a Note On with
 //  velocity zero or is that already handled?
-//TODO: seq.playbackRate
 document.body.append(STYLE(`
 .mute[data-muted="true"] {
 	background: #faa;
@@ -72,6 +71,23 @@ function repaint() {
 				]))),
 				BUTTON({id: "play"}, "Play"),
 				P(["Volume: ", INPUT({type: "range", id: "master-volume", value: state.volume * 100, min: 0, max: 100})]),
+				P([
+					"Tempo: ",
+					INPUT({type: "range", id: "playback-rate", min: 0, max: 200, value: seq.playbackRate * 100, list: "playback-rates"}),
+					DATALIST({id: "playback-rates"}, [
+						OPTION({value: "0"}),
+						OPTION({value: "25"}),
+						OPTION({value: "50"}),
+						OPTION({value: "75"}),
+						OPTION({value: "90"}),
+						OPTION({value: "100"}),
+						OPTION({value: "110"}),
+						OPTION({value: "125"}),
+						OPTION({value: "150"}),
+						OPTION({value: "200"}),
+					]),
+					" " + (seq.playbackRate * 100) + "% (" + Math.round(seq.currentTempo * seq.playbackRate) + " BPM)",
+				]),
 			]),
 			DIV({id: "lyrics"}, state.lyric_lines.map(line => P([
 				line.map(node => SPAN({class: node.active ? "active" : "", "data-idx": node.idx}, node.text)),
@@ -214,3 +230,9 @@ on("input", "#songposition", pos);
 setInterval(() => {
 	DOM("#songposition").value = seq.currentTime;
 }, 100);
+function rate(e) {
+	seq.playbackRate = e.match.value / 100;
+	repaint();
+}
+on("change", "#playback-rate", rate);
+on("input", "#playback-rate", rate);
